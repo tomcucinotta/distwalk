@@ -841,7 +841,7 @@ static error_t argp_client_parse_opt(int key, char *arg, struct argp_state *stat
                 arg += 4;
                 char *tok = strsep(&arg, ",");
                 dev_id = atoi(tok);
-                check((dev_id > 0), "Device id in dev= needs to be a positive integer");
+                check((dev_id >= 0), "Device id in dev= needs to be a non-negative integer");
             } else {
                 dw_log("ARG: %s\n", arg);
                 char *tok = strsep(&arg, ",");
