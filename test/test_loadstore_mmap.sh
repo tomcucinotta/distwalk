@@ -39,7 +39,7 @@ client --store-offset 0 -S sync,65536
 client --store-offset 0 -S nosync,65536
 kill_all SIGINT
 [ $(grep -c "MSYNC: MS_ASYNC \[0, 65536)" $node_log) -eq 2 ]
-(! grep -q "MSYNC: MS_SYNC" $node_log)
+! grep -q "MSYNC: MS_SYNC" $node_log
 
 # sync: msync(MS_SYNC) after each sync STORE, MS_ASYNC after nosync ones
 node_bg -s ${TMP},mmap,sync,size=$SIZE &> $node_log
@@ -56,7 +56,7 @@ node_bg -s ${TMP},mmap,sync=100ms,size=$SIZE &> $node_log
 client --store-offset 4096 -S sync,8192 -n 5
 kill_all SIGINT
 [ $(grep -c "MSYNC: MS_SYNC \[4096, 12288)" $node_log) -ge 1 ]
-(! grep -q "MSYNC: MS_ASYNC" $node_log)
+! grep -q "MSYNC: MS_ASYNC" $node_log
 
 # sync STOREs still complete with periodic msync()
 node_bg -s ${TMP},mmap,sync=50ms,size=$SIZE
@@ -73,7 +73,7 @@ kill_all SIGINT
 rm -f ${TMP}_0 ${TMP}_1
 
 # mmap and odirect are mutually exclusive
-(! node -s ${TMP},mmap,odirect)
+! node -s ${TMP},mmap,odirect
 
 rm $node_log
 rm $TMP
