@@ -71,4 +71,7 @@ int sscanf_unit(const char *str, const char *fmt, double *p_val, int is_time);
 // deallocate memory, if necessary (e.g., p->samples for SFILE)
 void pd_cleanup(const pd_spec_t *p);
 
+// returns an owned copy of *p
+pd_spec_t pd_dup(const pd_spec_t *p);
+
 #endif
