@@ -754,12 +754,15 @@ static error_t argp_client_parse_opt(int key, char *arg, struct argp_state *stat
         }
         break;
     case PERIOD:
+        pd_cleanup(&send_period_us_pd);
         check(pd_parse_time(&send_period_us_pd, arg), "Wrong period specification");
         break;
     case RATE:
+        pd_cleanup(&send_rate_pd);
         check(pd_parse(&send_rate_pd, arg), "Wrong rate specification");
         double rate = pd_sample(&send_rate_pd);
         check(rate > 0.0);
+        pd_cleanup(&send_period_us_pd);
         send_period_us_pd = pd_build_fixed(1000000.0 / rate);
         break;
     case WAIT_SPIN:
@@ -777,14 +780,18 @@ static error_t argp_client_parse_opt(int key, char *arg, struct argp_state *stat
         ccmd_add(ccmd, COMPUTE, &val);
         break; }
     case LOAD_OFFSET: {
+        pd_cleanup(&load_offset_pd);
         check(pd_parse_bytes(&load_offset_pd, arg), "Wrong load-offset specification");
         break; }
     case STORE_OFFSET: {
+        pd_cleanup(&store_offset_pd);
         check(pd_parse_bytes(&store_offset_pd, arg), "Wrong store-offset specification");
         break; }
     case STORE_DATA: {
-        pd_spec_t val = pd_build_none();
-        pd_spec_t off = store_offset_pd;
+        // lazy parsing of pd_val to avoid tracking allocations
+        char *val_tok = NULL;
+        char *off_tok = NULL;
+
         uint8_t sync = 1;
         uint8_t dev_id = 0; // default device id is 0
         do {
@@ -798,45 +805,57 @@ static error_t argp_client_parse_opt(int key, char *arg, struct argp_state *stat
                 arg += 8;
                 char *tok = strsep(&arg, "]");
                 check(arg != NULL, "Missing closing ] bracket in %s", arg);
-                check(pd_parse_bytes(&off, tok), "Wrong store offset specification");
+                off_tok = tok;
             } else if (strncmp(arg, "size=[", 6) == 0) {
                 arg += 6;
                 char *tok = strsep(&arg, "]");
                 check(arg != NULL, "Missing closing ] bracket in %s", arg);
-                check(pd_parse_bytes(&val, tok), "Wrong store size specification");
+                val_tok = tok;
             } else if (strncmp(arg, "dev=", 4) == 0) {
                 arg += 4;
                 char *tok = strsep(&arg, ",");
                 dev_id = atoi(tok);
                 check((dev_id >= 0), "Device id in dev= needs to be a positive integer");
             } else {
-                char *tok = strsep(&arg, ",");
-                check(pd_parse_bytes(&val, tok), "Wrong store data size specification");
+                val_tok = strsep(&arg, ",");
             }
             if (arg != NULL && *arg == ',')
                 arg++;
         } while (arg != NULL && *arg != '\0');
-        check(!pd_is_none(&val), "Wrong store data size specification");
+
+        pd_spec_t val = pd_build_none();
+        check(val_tok != NULL && pd_parse_bytes(&val, val_tok) && !pd_is_none(&val), "Wrong store size specification");
+
+        pd_spec_t off;
+        if (off_tok != NULL) {
+            check(pd_parse_bytes(&off, off_tok), "Wrong store offset specification");
+        } else {
+            // copy so ownership matches other branch
+            off = pd_dup(&store_offset_pd);
+        }
+
         ccmd_add(ccmd, STORE, &val);
         ccmd_last(ccmd)->pd_val2 = off;
         ccmd_last(ccmd)->store.wait_sync = sync;
         ccmd_last(ccmd)->store.dev_id = dev_id;
         break; }
     case LOAD_DATA: {
-        pd_spec_t val = pd_build_none();
-        pd_spec_t off = load_offset_pd;
+        // lazy parsing of pd_val to avoid tracking allocations
+        char *val_tok = NULL;
+        char *off_tok = NULL;
+
         uint8_t dev_id = 0; // default device id is 0
         do {
             if (strncmp(arg, "size=[", 6) == 0) {
                 arg += 6;
                 char *tok = strsep(&arg, "]");
                 check(arg != NULL, "Missing closing ] bracket in %s", arg);
-                check(pd_parse_bytes(&val, tok), "Wrong load size specification");
+                val_tok = tok;
             } else if (strncmp(arg, "offset=[", 8) == 0) {
                 arg += 8;
                 char *tok = strsep(&arg, "]");
                 check(arg != NULL, "Missing closing ] bracket in %s", arg);
-                check(pd_parse_bytes(&off, tok), "Wrong load offset specification");
+                off_tok = tok;
             } else if (strncmp(arg, "dev=", 4) == 0) {
                 arg += 4;
                 char *tok = strsep(&arg, ",");
@@ -844,13 +863,23 @@ static error_t argp_client_parse_opt(int key, char *arg, struct argp_state *stat
                 check((dev_id > 0), "Device id in dev= needs to be a positive integer");
             } else {
                 dw_log("ARG: %s\n", arg);
-                char *tok = strsep(&arg, ",");
-                check(pd_parse_bytes(&val, tok), "Wrong load size specification");
+                val_tok = strsep(&arg, ",");
             }
             if (arg != NULL && *arg == ',')
                 arg++;
         } while (arg != NULL && *arg != '\0');
-        check(!pd_is_none(&val), "Wrong load data size specification");
+
+        pd_spec_t val = pd_build_none();
+        check(val_tok != NULL && pd_parse_bytes(&val, val_tok) && !pd_is_none(&val), "Wrong load size specification");
+
+        pd_spec_t off;
+        if (off_tok != NULL) {
+            check(pd_parse_bytes(&off, off_tok), "Wrong load offset specification");
+        } else {
+            // copy so ownership matches other branch
+            off = pd_dup(&load_offset_pd);
+        }
+
         ccmd_add(ccmd, LOAD, &val);
         ccmd_last(ccmd)->pd_val2 = off;
         ccmd_last(ccmd)->load.dev_id = dev_id;
@@ -976,13 +1005,16 @@ static error_t argp_client_parse_opt(int key, char *arg, struct argp_state *stat
         arguments->fwd_scope++;
         break; }
     case SEND_REQUEST_SIZE:
+        pd_cleanup(&send_pkt_size_pd);
         check(pd_parse_bytes(&send_pkt_size_pd, arg), "Wrong send request size specification");
         
         check(send_pkt_size_pd.val >= MIN_SEND_SIZE, "Too small send request size, minimum is %lu", MIN_SEND_SIZE);
         check(send_pkt_size_pd.val + TCPIP_HEADERS_SIZE <= BUF_SIZE, "Too big send request size, maximum is %d", BUF_SIZE);
         break;
     case REPLY_CMD: {
-        pd_spec_t val;
+        // lazy parsing of val to avoid tracking allocations
+        char *val_tok = NULL;
+
         reply_mode_t reply_mode = REPLY_MODE_NORMAL;
         int dev_id = 0; // default device id is 0
 
@@ -1004,16 +1036,16 @@ static error_t argp_client_parse_opt(int key, char *arg, struct argp_state *stat
                     reply_mode = REPLY_MODE_SENDFILE;
 
                 } else {
-                    check(pd_parse_bytes(&val, tok),
-                            "Wrong response size specification");
+                    val_tok = tok;
                 }
 
             } while (arg != NULL && *arg != '\0');
-        } else {
-            val = pd_build_none();
         }
 
-        if (pd_is_none(&val)) {
+        pd_spec_t val;
+        if (val_tok != NULL) {
+            check(pd_parse_bytes(&val, val_tok), "Wrong response size specification");
+        } else {
             val = pd_build_fixed(default_resp_size);
         }
 
@@ -1030,7 +1062,9 @@ static error_t argp_client_parse_opt(int key, char *arg, struct argp_state *stat
 
         if (arguments->fwd_scope <= 0) {
             if (ccmd_last(ccmd)->cmd == REPLY && ccmd_last(ccmd) != arguments->last_reserved_used)  {// update last chained reply
-                ccmd_last(ccmd)->pd_val = val;
+                pd_spec_t *pd_val = &ccmd_last(ccmd)->pd_val;
+                pd_cleanup(pd_val);
+                *pd_val = val;
             } else {// intra-chain reply
                 ccmd_add(ccmd, REPLY, &val);
                 ccmd_last(ccmd)->resp.mode = reply_mode;
@@ -1549,6 +1583,13 @@ int main(int argc, char *argv[]) {
         fclose(output_fp);
         output_fp = NULL;
     }
+
+    // cleanup global distributions
+    pd_cleanup(&send_pkt_size_pd);
+    pd_cleanup(&send_period_us_pd);
+    pd_cleanup(&send_rate_pd);
+    pd_cleanup(&load_offset_pd);
+    pd_cleanup(&store_offset_pd);
 
     // if the argp_parse read from a file, cleanup the allocated strings
     script_parse_cleanup();

@@ -18,6 +18,7 @@ void ccmd_add(queue_t* q, command_type_t cmd, pd_spec_t *p_pd_spec) {
     ccmd_node_t* new_node = calloc(1, sizeof(ccmd_node_t));
     new_node->cmd = cmd;
     new_node->pd_val = *p_pd_spec;
+    new_node->pd_val2 = pd_build_none();
     new_node->resp.mode = REPLY_MODE_NORMAL; // default reply mode
     new_node->resp.dev_id = 0; // default device id
 
@@ -128,6 +129,10 @@ void ccmd_destroy(queue_t** q) {
     ccmd_node_t* tmp = NULL;
     
     while (curr) {
+        // cleanup owned distributions
+        pd_cleanup(&curr->pd_val);
+        pd_cleanup(&curr->pd_val2);
+
         tmp = curr->next;
         free(curr);
         curr = tmp;

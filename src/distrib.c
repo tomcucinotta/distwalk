@@ -429,3 +429,17 @@ double pd_avg(pd_spec_t *p) {
 void pd_cleanup(const pd_spec_t *p) {
     if (p->prob == SFILE) free(p->samples);
 }
+
+pd_spec_t pd_dup(const pd_spec_t *p) {
+    pd_spec_t copy = *p;
+    if (p->prob == SFILE) {
+        copy.samples = NULL;
+        if (p->num_samples > 0) {
+            const size_t sz = p->num_samples * sizeof(*p->samples);
+            copy.samples = malloc(sz);
+            check(copy.samples != NULL, "Could not allocate %lu bytes for samples copy\n", sz);
+            memcpy(copy.samples, p->samples, sz);
+        }
+    }
+    return copy;
+}
