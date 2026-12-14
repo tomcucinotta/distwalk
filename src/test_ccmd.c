@@ -374,19 +374,19 @@ bool test_ccmd_dump_1() {
         goto err;
     }
 
-    c = cmd_bounded_next(c, msg_end);
+    c = cmd_next(c, msg_end);
     if (!c || c->cmd != COMPUTE) {
         res = false;
         goto err;
     }
 
-    c = cmd_bounded_next(c, msg_end);
+    c = cmd_next(c, msg_end);
     if (!c || (c->cmd != REPLY && cmd_get_opts(reply_opts_t, c)->resp_size == 900)) {
         res = false;
         goto err;
     }
 
-    c = cmd_bounded_next(c, msg_end);
+    c = cmd_next(c, msg_end);
     if (!c || c->cmd != EOM) {
         res = false;
         goto err;

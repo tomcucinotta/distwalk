@@ -21,8 +21,8 @@ typedef enum {
     SENDING,
     CONNECTING,    // used with TCP only
     SSL_HANDSHAKE, // used with SSL only
-    CLOSING,
-    CLOSED,
+    CLOSING,       // connection was closed by peer, but we have yet to 'free' it
+    CLOSED,        // connection has been closed and freed
     STATUS_NUMBER  // keep this as last
 } conn_status_t;
 

@@ -513,7 +513,7 @@ void *thread_receiver(void *data) {
                 command_t *p_cmd = message_first_cmd(m);
                 if (p_cmd->cmd == EOM && m->req_size > msg_size) {
                     /* long REPLY case */
-                    command_t *p_next = cmd_bounded_next(p_cmd, message_end(m));
+                    command_t *p_next = cmd_next(p_cmd, message_end(m));
                     if (!p_next)
                         goto skip;
                     size_t diff = conn->curr_recv_buf - (unsigned char*)p_next;

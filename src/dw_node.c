@@ -352,13 +352,13 @@ command_t *single_start_forward(req_info_t *req, message_t *m, command_t *cmd, d
         // avoid retransmissions of already acknowledged FORWARD branches
         dw_log("Found reply for fwd to: %s:%d\n", inet_ntoa((struct in_addr) {addr.sin_addr.s_addr}), ntohs(addr.sin_port));
         void* msg_end = message_end(m);
-        cmd = cmd_bounded_next_forward(cmd, msg_end);
+        cmd = cmd_next_forward(cmd, msg_end);
         if (cmd == NULL) {
             //TODO: check what to do in this log tbh
-            cmd_log(cmd_bounded_skip(req->curr_cmd, 1, msg_end), msg_end);
+            cmd_log(cmd_skip(req->curr_cmd, 1, msg_end), msg_end);
         } else
             cmd_log(cmd, msg_end);
-        return cmd == NULL ? cmd_bounded_skip(req->curr_cmd, 1, msg_end) : cmd;
+        return cmd == NULL ? cmd_skip(req->curr_cmd, 1, msg_end) : cmd;
     }
 #ifdef DPDK_ENABLED
     if (fwd.proto == DPDK) {
@@ -377,9 +377,9 @@ command_t *single_start_forward(req_info_t *req, message_t *m, command_t *cmd, d
 
         // skip possible FORWARD_CONTINUE cmds in non-branched multi-fwd
         void* dpdk_msg_end = message_end(m);
-        command_t *c = cmd_bounded_next(cmd, dpdk_msg_end);
+        command_t *c = cmd_next(cmd, dpdk_msg_end);
         while (c && c->cmd == FORWARD_CONTINUE)
-            c = cmd_bounded_next(c, dpdk_msg_end);
+            c = cmd_next(c, dpdk_msg_end);
 
         command_t *reply_cmd = message_copy_tail(m, m_dst, c);
         if (!reply_cmd) {
@@ -475,9 +475,9 @@ command_t *single_start_forward(req_info_t *req, message_t *m, command_t *cmd, d
     assert(m_dst->req_size >= fwd.pkt_size);
 
     // skip possible FORWARD_CONTINUE cmds in non-branched multi-fwd
-    command_t *c = cmd_bounded_next(cmd, msg_end);
+    command_t *c = cmd_next(cmd, msg_end);
     while (c && c->cmd == FORWARD_CONTINUE)
-        c = cmd_bounded_next(c, msg_end);
+        c = cmd_next(c, msg_end);
 
     command_t* reply_cmd = message_copy_tail(m, m_dst, c);
     if (!reply_cmd) {
@@ -522,7 +522,7 @@ command_t *start_forward(req_info_t *req, message_t *m, command_t *cmd, dw_poll_
     while (itr) {
         if (!single_start_forward(req, m, itr, p_poll, infos))
             return NULL;
-        itr = cmd_bounded_next_forward(itr, msg_end);
+        itr = cmd_next_forward(itr, msg_end);
     }
     return cmd;
 }
@@ -535,7 +535,7 @@ int obtain_messages(int conn_id, dw_poll_t *p_poll, conn_worker_info_t* infos);
 // same union in fwd_opts_t, so memcmp on fwd_addr covers both cases
 int find_forward_reply_id(command_t *cmd, const uint8_t match_addr[6], void* msg_end) {
     int id = 0;
-    for (; cmd != NULL; cmd = cmd_bounded_next_forward(cmd, msg_end), id++) {
+    for (; cmd != NULL; cmd = cmd_next_forward(cmd, msg_end), id++) {
         if (memcmp(cmd_get_opts(fwd_opts_t, cmd)->fwd_addr, match_addr, 6) == 0)
             return id;
     }
@@ -583,7 +583,7 @@ int handle_forward_reply(int req_id, dw_poll_t *p_poll, conn_worker_info_t* info
         message_t *m = req_get_message(req);
         void *msg_end = message_end(req_m);
         m->status = fwd_m_status;
-        req->curr_cmd = cmd_bounded_skip(req->curr_cmd, 1, msg_end);
+        req->curr_cmd = cmd_skip(req->curr_cmd, 1, msg_end);
         if (req->curr_cmd == NULL)
             dw_log("handle_forward_reply went out of bounds somewhere, on req_id:%d\n", req->req_id);
         
@@ -823,7 +823,7 @@ int process_single_message(req_info_t *req, dw_poll_t *p_poll, conn_worker_info_
     int conn_id = req->conn_id;
     void *msg_end = message_end(m);
 
-    for (command_t *cmd = req->curr_cmd; cmd && cmd->cmd != EOM; cmd = cmd_bounded_skip(cmd, 1, msg_end)) {
+    for (command_t *cmd = req->curr_cmd; cmd && cmd->cmd != EOM; cmd = cmd_skip(cmd, 1, msg_end)) {
         dw_log("PROCESS conn_id: %d, req_id: %d,  command: %s\n", req->conn_id, req->req_id, get_command_name(cmd->cmd));
         switch(cmd->cmd) {
         case COMPUTE:
@@ -887,7 +887,7 @@ int process_single_message(req_info_t *req, dw_poll_t *p_poll, conn_worker_info_
             if (cmd->cmd == STORE && !cmd_get_opts(store_opts_t, cmd)->wait_sync)
                 break;
 
-            req->curr_cmd = cmd_bounded_next(cmd, msg_end);
+            req->curr_cmd = cmd_next(cmd, msg_end);
             return 0;
         }
         default:
@@ -1018,7 +1018,7 @@ void handle_timeout(dw_poll_t *p_poll, conn_worker_info_t *infos) {
     } else if (req->fwd_on_fail_skip > 0) {
         dw_log("TIMEOUT expired, req_id: %d, failed, skipping: %d\n", req->req_id, req->fwd_on_fail_skip);
         
-        req->curr_cmd = cmd_bounded_skip(req->curr_cmd, req->fwd_on_fail_skip, message_end(m));
+        req->curr_cmd = cmd_skip(req->curr_cmd, req->fwd_on_fail_skip, message_end(m));
         m->status = TIMEOUT;
         process_messages(req, p_poll, infos);
     } else {
@@ -1101,7 +1101,7 @@ void exec_request(dw_poll_t *p_poll, dw_poll_flags pflags, int conn_id, event_t 
     return;
 
  err:
-     dw_log("exec_request: entering goto err from conn_id=%d\n", conn_id);
+    dw_log("exec_request: entering goto err from conn_id=%d\n", conn_id);
     if (conn->proto == TCP && conn_get_status(conn) == READY) {
         infos->active_conns--;
     }
@@ -1131,7 +1131,7 @@ void exec_request(dw_poll_t *p_poll, dw_poll_flags pflags, int conn_id, event_t 
                     command_t *itr = tmp->curr_cmd;
                     void *msg_end = message_end(m);
                     while (itr && itr->cmd != EOM && itr->cmd != REPLY)
-                        itr = cmd_bounded_skip(itr, 1, msg_end);
+                        itr = cmd_skip(itr, 1, msg_end);
 
                     if (!itr || !cmd_in_bounds(itr, msg_end) || itr->cmd == EOM) { // brutal
                         close_and_forget(p_poll, pending_conn->sock);

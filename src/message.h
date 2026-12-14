@@ -85,9 +85,9 @@ const char* get_command_name(command_type_t cmd);
 
 command_t* message_copy_tail(message_t *m, message_t *m_dst, command_t *cmd);
 
-command_t* cmd_bounded_next(command_t *cmd, void* msg_end);
-command_t* cmd_bounded_skip(command_t *cmd, int to_skip, void* msg_end);
-command_t* cmd_bounded_next_forward(command_t *cmd, void* msg_end);
+command_t* cmd_next(command_t *cmd, void* msg_end);
+command_t* cmd_skip(command_t *cmd, int to_skip, void* msg_end);
+command_t* cmd_next_forward(command_t *cmd, void* msg_end);
 
 command_t* message_first_cmd(message_t *m);
 int cmd_type_size(command_type_t type);
@@ -115,7 +115,7 @@ static inline int msg_num_cmd(message_t *m) {
     void* msg_end = message_end(m);
     while (cmd && cmd_in_bounds(cmd, msg_end) && cmd->cmd != EOM) {
         n++;
-        cmd = cmd_bounded_next(cmd, msg_end);
+        cmd = cmd_next(cmd, msg_end);
     }
     return n;
 }
