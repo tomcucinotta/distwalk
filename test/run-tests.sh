@@ -80,10 +80,17 @@ run_test() {
     local label=$2
     echo -n "TEST $label: "
     echo -e "\n\nTEST $label:\n" >> log_tests.txt
-    bash -c ./$test >> log_tests.txt 2>&1
+    local -a cmd=("./$test")
+    if [[ "$test" == *.sh ]]; then
+        cmd=(bash "./$test")
+    fi
+    # Bound each invocation and let SIGTERM traps clean up before forcing exit.
+    timeout --verbose --kill-after=5s "${DW_TEST_TIMEOUT:-60s}" "${cmd[@]}" >> log_tests.txt 2>&1
     rc=$?
     if [ $rc -eq 0 ]; then
         echo -e "${COL_GRN}SUCCESS${COL_DEF}"
+    elif [ $rc -eq 124 ]; then
+        echo -e "${COL_RED}TIMEOUT${COL_DEF}"
     elif [ $rc -eq 77 ]; then
         echo -e "${COL_YLW}SKIPPED${COL_DEF} (non-root or missing USE_DPDK)"
     else
