@@ -64,6 +64,14 @@ Two executables are created:
 - `src/dw_node_tsan`: the server program with logging and thread sanitizer activated
 
 
+Run the automated test suite with `make run-tests`. Each test invocation
+has a default timeout of 60 seconds (using GNU coreutils `timeout`),
+followed by a 5-second grace period for cleanup before SIGKILL.
+Slow tests can be given more time, for example
+`DW_TEST_TIMEOUT=120s make run-tests`. Timed-out tests are reported as
+failures and the launcher continues with the remaining tests. Timeout
+diagnostics are written to `test/log_tests.txt`.
+
 Read the complete documentation with `man dw_client` and `man dw_node`. 
 
 DOCKER BUILD
